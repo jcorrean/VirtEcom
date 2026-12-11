@@ -2568,22 +2568,27 @@ The simulation unfolds on a $33 \times 33$ toroidal grid across discrete time st
         <metric>firms-with-digital-capability</metric>
         <metric>firms-with-ai-capability</metric>
         <metric>mean-capability-count</metric>
+        <metric>total-coordination-links</metric>
+        <metric>total-closed-triangles</metric>
+        <metric>total-heterogeneous-triangles</metric>
+        <metric>saturated-workers-count</metric>
+        <metric>saturated-workers-share</metric>
+        <metric>mean-coordination-strength</metric>
+        <metric>mean-coordination-age</metric>
+        <metric>mean-links-per-firm</metric>
+        <metric>mean-closed-triangles-per-firm</metric>
+        <metric>mean-heterogeneous-triangles-per-firm</metric>
+        <metric>mean-diagnostic-ck</metric>
       </metrics>
       <constants>
         <enumeratedValueSet variable="max-triads-per-worker">
-          <value value="1"></value>
           <value value="2"></value>
           <value value="3"></value>
           <value value="5"></value>
-          <value value="8"></value>
-          <value value="999"></value>
         </enumeratedValueSet>
         <enumeratedValueSet variable="credit-limit-base">
           <value value="200"></value>
-          <value value="500"></value>
           <value value="800"></value>
-          <value value="1200"></value>
-          <value value="1500"></value>
           <value value="2000"></value>
         </enumeratedValueSet>
         <enumeratedValueSet variable="Number-of-Sellers">
