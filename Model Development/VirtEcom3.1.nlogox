@@ -3,25 +3,33 @@
   <code><![CDATA[;; ============================================================================
 ;; VIRTECOM 3.1 DIAGNOSTIC
 ;; BOUNDED ECONOMIC COMPLEXITY & SCHUMPETERIAN CREDIT MODEL
+;; ============================================================================
 ;;
-;; Diagnostic extension of VirtECom 3.0
+;; Diagnostic extension of VirtECom 3.0.
 ;;
-;; Original behavioral rules preserved.
-;; Added network diagnostics:
+;; ORIGINAL BEHAVIORAL RULES PRESERVED:
+;; - Random worker selection
+;; - Bilateral coordination formation
+;; - Collective know-how calculation
+;; - Capability thresholds
+;; - Hiring rules
+;; - Credit and debt dynamics
+;; - Market competition
+;; - Firm entry and exit
 ;;
-;; 1. Total coordination links
-;; 2. Closed triangles
-;; 3. Heterogeneous triangles
-;; 4. Saturated workers
-;; 5. Share of saturated workers
-;; 6. Mean coordination strength
-;; 7. Mean coordination age
-;; 8. Mean links per firm
-;; 9. Mean closed triangles per firm
-;; 10. Mean heterogeneous triangles per firm
+;; NEW:
+;; - End-of-cycle synchronized network diagnostics
+;; - Link age measurement
+;; - Closed triangle counts
+;; - Heterogeneous triangle counts
+;; - Worker saturation
+;; - Diagnostic collective know-how
+;; - Network consistency validation
 ;;
 ;; IMPORTANT:
-;; MT constrains bilateral coordination ties, not realized triangles.
+;; max-triads-per-worker constrains bilateral coordination ties,
+;; not the number of realized closed triangles.
+;;
 ;; ============================================================================
 
 
@@ -63,7 +71,8 @@ firms-own [
   ck-score
   coordination-cost
 
-  ;; DIAGNOSTIC VARIABLES
+  ;; SYNCHRONIZED DIAGNOSTICS
+  diagnostic-ck
   closed-triangles
   heterogeneous-triangles
 ]
@@ -104,6 +113,24 @@ globals [
   destroyed-links
   total-exits
   sellers-created
+
+  ;; SYNCHRONIZED DIAGNOSTIC GLOBALS
+
+  diagnostic-total-links
+  diagnostic-total-closed-triangles
+  diagnostic-total-heterogeneous-triangles
+
+  diagnostic-saturated-workers
+  diagnostic-saturated-share
+
+  diagnostic-mean-strength
+  diagnostic-mean-age
+
+  diagnostic-mean-links-firm
+  diagnostic-mean-closed-firm
+  diagnostic-mean-heterogeneous-firm
+
+  diagnostic-mean-ck
 ]
 
 
@@ -129,6 +156,24 @@ to setup
   set knowhow-decay-rate 0.01
   set market-price-sensitivity 0.05
   set tax-rate 0.03
+
+  ;; INITIALIZE DIAGNOSTICS
+
+  set diagnostic-total-links 0
+  set diagnostic-total-closed-triangles 0
+  set diagnostic-total-heterogeneous-triangles 0
+
+  set diagnostic-saturated-workers 0
+  set diagnostic-saturated-share 0
+
+  set diagnostic-mean-strength 0
+  set diagnostic-mean-age 0
+
+  set diagnostic-mean-links-firm 0
+  set diagnostic-mean-closed-firm 0
+  set diagnostic-mean-heterogeneous-firm 0
+
+  set diagnostic-mean-ck 0
 
 
   set skill-universe [
@@ -170,21 +215,21 @@ to setup
 
     set diversification 0
     set kc1 0
+
     set ck-score 0
     set coordination-cost 0
 
     ;; DIAGNOSTIC INITIALIZATION
 
+    set diagnostic-ck 0
     set closed-triangles 0
     set heterogeneous-triangles 0
-
 
     let my-firm self
 
     hatch-workers 6 [
 
       set employer-id [who] of my-firm
-
       set skill one-of skill-universe
 
       set active-triads 0
@@ -193,7 +238,6 @@ to setup
       set size 1
 
       move-near-firm my-firm
-
       color-by-skill
     ]
   ]
@@ -214,7 +258,6 @@ to setup
     set preferences n-of n-pref (map first product-templates)
   ]
 
-
   reset-ticks
 
 end
@@ -226,7 +269,7 @@ end
 
 to go
 
-  ;; MICRO-ORGANIZATIONAL PROCESSES
+  ;; 1. MICRO-ORGANIZATIONAL DYNAMICS
 
   decay-coordination-network
   grow-bounded-network
@@ -234,27 +277,34 @@ to go
   build-capabilities
   adapt-workforce
 
-
-  ;; MARKET PROCESSES
+  ;; 2. MARKET DYNAMICS
 
   create-emergent-products
   replenish-and-drain-budgets
   compete-and-consume
   pay-non-linear-costs
 
-
-  ;; FINANCIAL AND INDUSTRIAL DYNAMICS
+  ;; 3. FINANCIAL AND INDUSTRIAL DYNAMICS
 
   absorb-deficit-with-credit
   seller-exit
   entrepreneurial-entry
 
-
-  ;; MONITORING
+  ;; 4. ORIGINAL MONITORING
 
   update-network-metrics
   update-reflections
   update-firm-visualization
+
+  ;; 5. SYNCHRONIZED END-OF-CYCLE DIAGNOSTICS
+
+  update-diagnostic-metrics
+
+  ;; 6. CONSISTENCY VALIDATION
+
+  validate-diagnostic-metrics
+
+  ;; 7. ADVANCE SIMULATION CLOCK
 
   tick
 
@@ -289,16 +339,13 @@ to grow-bounded-network
       employer-id = my-firm-id
     ]
 
-
     ask firm-workers [
       set active-triads count my-coordinations
     ]
 
-
     let available-workers firm-workers with [
       active-triads < max-triads-per-worker
     ]
-
 
     if count available-workers >= 3 [
 
@@ -308,7 +355,6 @@ to grow-bounded-network
         skill != [skill] of w1
         and not link-neighbor? w1
       ]
-
 
       if any? candidates [
 
@@ -320,8 +366,8 @@ to grow-bounded-network
 
             set strength 1.0
 
-            ;; DIAGNOSTIC ADDITION
-            ;; Record the creation time of the link.
+            ;; DIAGNOSTIC:
+            ;; Store the tick in which the link was created.
 
             set birth-tick ticks
 
@@ -337,7 +383,12 @@ end
 
 
 ;; ============================================================================
-;; COLLECTIVE KNOW-HOW AND TRIANGLE DIAGNOSTICS
+;; ORIGINAL COLLECTIVE KNOW-HOW CALCULATION
+;;
+;; This procedure remains part of the behavioral model.
+;; Its output determines capability formation.
+;;
+;; Diagnostic CK is calculated separately at the end of the cycle.
 ;; ============================================================================
 
 to calculate-scarce-ck
@@ -349,15 +400,7 @@ to calculate-scarce-ck
     ]
 
     let score 0
-
-    ;; DIAGNOSTIC COUNTERS
-
-    let n-closed 0
-    let n-heterogeneous 0
-
-
     let worker-list sort my-workers
-
 
     foreach worker-list [ w1 ->
 
@@ -365,21 +408,11 @@ to calculate-scarce-ck
 
         foreach worker-list [ w3 ->
 
-          ;; Count each unordered triple only once.
-
           if (w1 < w2) and (w2 < w3) [
-
-            ;; A closed triangle requires all three links.
 
             if ([link-neighbor? w2] of w1)
                and ([link-neighbor? w3] of w1)
                and ([link-neighbor? w3] of w2) [
-
-              ;; DIAGNOSTIC:
-              ;; Count all closed triangles.
-
-              set n-closed n-closed + 1
-
 
               let skills remove-duplicates
                 (list
@@ -388,22 +421,11 @@ to calculate-scarce-ck
                   [skill] of w3
                 )
 
-
-              ;; Productive triangle:
-              ;; Three different skills.
-
               if length skills = 3 [
-
-                ;; DIAGNOSTIC:
-                ;; Count heterogeneous closed triangles.
-
-                set n-heterogeneous n-heterogeneous + 1
-
 
                 let c1 [coordination-with w2] of w1
                 let c2 [coordination-with w3] of w1
                 let c3 [coordination-with w3] of w2
-
 
                 let avg-str mean
                   (list
@@ -411,9 +433,6 @@ to calculate-scarce-ck
                     [strength] of c2
                     [strength] of c3
                   )
-
-
-                ;; ORIGINAL CK CALCULATION
 
                 set score score + (1 * avg-str)
 
@@ -424,20 +443,10 @@ to calculate-scarce-ck
       ]
     ]
 
-
-    ;; ORIGINAL VARIABLES
-
     set ck-score score
 
     set coordination-cost
       coordination-cost-factor * (ck-score ^ 1.1)
-
-
-    ;; NEW DIAGNOSTIC VARIABLES
-
-    set closed-triangles n-closed
-
-    set heterogeneous-triangles n-heterogeneous
 
   ]
 
@@ -456,9 +465,7 @@ to build-capabilities
     set capability-portfolio []
 
     let available-skills firm-skills self
-
     let ck ck-score
-
 
     if ck >= 1.0
        and is-subset?
@@ -469,7 +476,6 @@ to build-capabilities
         lput "commercial-capability" capability-portfolio
     ]
 
-
     if ck >= 2.5
        and is-subset?
          ["data-analytics" "cloud-computing"]
@@ -478,7 +484,6 @@ to build-capabilities
       set capability-portfolio
         lput "digital-capability" capability-portfolio
     ]
-
 
     if ck >= 4.5
        and is-subset?
@@ -495,6 +500,7 @@ end
 
 ;; ============================================================================
 ;; WORKFORCE ADAPTATION
+;; ORIGINAL RULES PRESERVED
 ;; ============================================================================
 
 to adapt-workforce
@@ -505,7 +511,6 @@ to adapt-workforce
 
     let available-liquidity
       capital + (credit-line - debt)
-
 
     if (available-liquidity > 100)
        and
@@ -528,7 +533,6 @@ to hiring-process
     [s -> not member? s current-skills]
     skill-universe
 
-
   if not empty? missing-skills [
 
     let needed-skill one-of missing-skills
@@ -536,7 +540,6 @@ to hiring-process
     hatch-workers 1 [
 
       set employer-id [who] of my-firm
-
       set skill needed-skill
 
       set active-triads 0
@@ -545,7 +548,6 @@ to hiring-process
       set size 1
 
       move-near-firm my-firm
-
       color-by-skill
     ]
   ]
@@ -555,30 +557,26 @@ end
 
 ;; ============================================================================
 ;; PRODUCT GENERATION
+;; ORIGINAL RULES PRESERVED
 ;; ============================================================================
 
 to create-emergent-products
 
   let products-to-create []
 
-
   ask firms [
 
     let current-firm-id who
-
     let available-capabilities capability-portfolio
 
     let f-ck ck-score
-
     let firm-x xcor
     let firm-y ycor
-
 
     foreach product-templates [ template ->
 
       let p-name item 0 template
       let req-caps item 1 template
-
 
       if is-subset? req-caps available-capabilities [
 
@@ -603,13 +601,10 @@ to create-emergent-products
     ]
   ]
 
-
   foreach products-to-create [ pdata ->
 
     let f-id item 0 pdata
-
     let f-agent firm f-id
-
 
     create-products 1 [
 
@@ -618,13 +613,10 @@ to create-emergent-products
       set size 2
 
       set originating-firm f-id
-
       set product-type item 1 pdata
-
       set required-capabilities item 4 pdata
 
       set quality-score item 5 pdata
-
 
       set label
         (word
@@ -634,12 +626,10 @@ to create-emergent-products
           ")"
         )
 
-
       set price
         10 +
         (length required-capabilities * 8) +
         (quality-score * 0.5)
-
 
       set sales-this-tick 0
       set sales_total 0
@@ -647,11 +637,8 @@ to create-emergent-products
       set ubiquity 0
       set kp1 0
 
-
       setxy item 2 pdata item 3 pdata
-
       fd 3
-
 
       if f-agent != nobody [
 
@@ -674,7 +661,6 @@ to replenish-and-drain-budgets
   ask customers [
 
     set budget budget + 12
-
     set budget budget * (1 - tax-rate)
 
   ]
@@ -684,6 +670,7 @@ end
 
 ;; ============================================================================
 ;; MARKET COMPETITION
+;; ORIGINAL RULES PRESERVED
 ;; ============================================================================
 
 to compete-and-consume
@@ -692,13 +679,10 @@ to compete-and-consume
     set sales-this-tick 0
   ]
 
-
   ask customers [
 
     rt random 40 - 20
-
     fd 0.5
-
 
     let my-budget budget
 
@@ -708,24 +692,20 @@ to compete-and-consume
       price <= my-budget
     ]
 
-
     if any? affordable-products [
 
       let candidates affordable-products with [
         member? product-type [preferences] of myself
       ]
 
-
       if not any? candidates [
         set candidates affordable-products
       ]
-
 
       let chosen-product max-one-of candidates [
         (quality-score + 1) /
         (price ^ market-price-sensitivity)
       ]
-
 
       if chosen-product != nobody [
 
@@ -733,18 +713,14 @@ to compete-and-consume
 
         let vendor firm [originating-firm] of chosen-product
 
-
         set budget budget - p-price
-
 
         ask chosen-product [
 
           set sales-this-tick sales-this-tick + 1
-
           set sales_total sales_total + 1
 
         ]
-
 
         if vendor != nobody [
 
@@ -752,20 +728,16 @@ to compete-and-consume
 
             let revenue p-price
 
-
             if debt > 0 [
 
               let debt-payment min (list debt revenue)
 
               set debt debt - debt-payment
-
               set revenue revenue - debt-payment
 
             ]
 
-
             set capital capital + revenue
-
 
             ask coordinations with [
               [employer-id] of end1 = [who] of vendor
@@ -778,9 +750,7 @@ to compete-and-consume
           ]
         ]
 
-
         move-to chosen-product
-
         setxy random-xcor random-ycor
 
       ]
@@ -808,17 +778,13 @@ to pay-non-linear-costs
       originating-firm = my-firm-id
     ]
 
-
     let payroll-cost my-workers * 2.5
-
     let maintenance-cost my-products * 2.0
-
 
     let total-expenses
       payroll-cost +
       maintenance-cost +
       coordination-cost
-
 
     set capital capital - total-expenses
 
@@ -838,7 +804,6 @@ to absorb-deficit-with-credit
     let deficit abs capital
 
     set debt debt + deficit
-
     set capital 0
 
   ]
@@ -857,20 +822,17 @@ to seller-exit
 
     set total-exits total-exits + 1
 
-
     ask workers with [
       employer-id = dead-firm-id
     ] [
       die
     ]
 
-
     ask products with [
       originating-firm = dead-firm-id
     ] [
       die
     ]
-
 
     die
 
@@ -881,6 +843,7 @@ end
 
 ;; ============================================================================
 ;; ENTREPRENEURIAL ENTRY
+;; ORIGINAL RULES PRESERVED
 ;; ============================================================================
 
 to entrepreneurial-entry
@@ -891,13 +854,11 @@ to entrepreneurial-entry
 
   let market-has-space (count firms < 5)
 
-
   if (any? successful-sellers) or market-has-space [
 
     if random-float 1.0 < 0.03 [
 
       let target-skills []
-
 
       if any? successful-sellers [
 
@@ -909,7 +870,6 @@ to entrepreneurial-entry
 
       ]
 
-
       create-firms 1 [
 
         set shape "square 2"
@@ -918,16 +878,13 @@ to entrepreneurial-entry
 
         setxy random-xcor random-ycor
 
-
         set firm-id who
-
         set label (word "F" who)
 
         set capability-portfolio []
 
         set capital 0
         set debt 0
-
         set credit-line credit-limit-base
 
         set risk-tolerance random-float 1.0
@@ -938,18 +895,15 @@ to entrepreneurial-entry
         set ck-score 0
         set coordination-cost 0
 
-
         ;; DIAGNOSTIC INITIALIZATION
 
+        set diagnostic-ck 0
         set closed-triangles 0
         set heterogeneous-triangles 0
 
-
         set sellers-created sellers-created + 1
 
-
         let my-firm self
-
 
         hatch-workers 5 [
 
@@ -961,14 +915,12 @@ to entrepreneurial-entry
               [one-of target-skills]
               [one-of skill-universe]
 
-
           set active-triads 0
 
           set shape "person"
           set size 1
 
           move-near-firm my-firm
-
           color-by-skill
         ]
       ]
@@ -1010,7 +962,6 @@ to update-reflections
     ]
   ]
 
-
   ask products [
 
     ifelse any? my-offers [
@@ -1036,11 +987,9 @@ to update-firm-visualization
   ask firms [
 
     let ck ck-score
-
     let net-val capital - debt
 
     set size 3 + (ck / 2)
-
 
     set label
       (word
@@ -1048,6 +997,245 @@ to update-firm-visualization
         " | CK=" (precision ck 1)
         " | Net:$" (precision net-val 0)
       )
+
+  ]
+
+end
+
+
+;; ============================================================================
+;; SYNCHRONIZED END-OF-CYCLE DIAGNOSTICS
+;;
+;; All diagnostic metrics are calculated after:
+;; - Hiring
+;; - Sales
+;; - Financial settlement
+;; - Firm exit
+;; - Firm entry
+;;
+;; The original ck-score is not modified.
+;; ============================================================================
+
+to update-diagnostic-metrics
+
+  ;; ----------------------------------------------------------
+  ;; A. FIRM-LEVEL TRIANGLES AND DIAGNOSTIC CK
+  ;; ----------------------------------------------------------
+
+  ask firms [
+
+    let my-firm-id who
+
+    let firm-workers workers with [
+      employer-id = my-firm-id
+    ]
+
+    let worker-list sort firm-workers
+
+    let n-closed 0
+    let n-heterogeneous 0
+    let weighted-ck 0
+
+    foreach worker-list [ w1 ->
+
+      foreach worker-list [ w2 ->
+
+        foreach worker-list [ w3 ->
+
+          if (w1 < w2) and (w2 < w3) [
+
+            let e12 [coordination-with w2] of w1
+            let e13 [coordination-with w3] of w1
+            let e23 [coordination-with w3] of w2
+
+            if (e12 != nobody)
+               and (e13 != nobody)
+               and (e23 != nobody) [
+
+              set n-closed n-closed + 1
+
+              let triangle-skills
+                (list
+                  [skill] of w1
+                  [skill] of w2
+                  [skill] of w3
+                )
+
+              if length (remove-duplicates triangle-skills) = 3 [
+
+                set n-heterogeneous
+                  n-heterogeneous + 1
+
+                let triangle-strength
+                  mean
+                    (list
+                      [strength] of e12
+                      [strength] of e13
+                      [strength] of e23
+                    )
+
+                set weighted-ck
+                  weighted-ck + triangle-strength
+
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+
+    set closed-triangles n-closed
+    set heterogeneous-triangles n-heterogeneous
+    set diagnostic-ck weighted-ck
+
+  ]
+
+
+  ;; ----------------------------------------------------------
+  ;; B. SYSTEM-LEVEL TRIANGLE COUNTS
+  ;; ----------------------------------------------------------
+
+  set diagnostic-total-links count coordinations
+
+  set diagnostic-total-closed-triangles
+    sum [closed-triangles] of firms
+
+  set diagnostic-total-heterogeneous-triangles
+    sum [heterogeneous-triangles] of firms
+
+
+  ;; ----------------------------------------------------------
+  ;; C. WORKER SATURATION
+  ;; ----------------------------------------------------------
+
+  set diagnostic-saturated-workers
+    count workers with [
+      count my-coordinations >= max-triads-per-worker
+    ]
+
+  ifelse any? workers [
+
+    set diagnostic-saturated-share
+      diagnostic-saturated-workers / count workers
+
+  ] [
+
+    set diagnostic-saturated-share 0
+
+  ]
+
+
+  ;; ----------------------------------------------------------
+  ;; D. LINK STRENGTH AND AGE
+  ;;
+  ;; End-of-cycle convention:
+  ;; A link created in the current cycle has age 1.
+  ;; ----------------------------------------------------------
+
+  ifelse any? coordinations [
+
+    set diagnostic-mean-strength
+      mean [strength] of coordinations
+
+    set diagnostic-mean-age
+      mean [
+        ticks - birth-tick + 1
+      ] of coordinations
+
+  ] [
+
+    set diagnostic-mean-strength 0
+    set diagnostic-mean-age 0
+
+  ]
+
+
+  ;; ----------------------------------------------------------
+  ;; E. FIRM-LEVEL AGGREGATES
+  ;; ----------------------------------------------------------
+
+  ifelse any? firms [
+
+    set diagnostic-mean-links-firm
+      diagnostic-total-links / count firms
+
+    set diagnostic-mean-closed-firm
+      mean [closed-triangles] of firms
+
+    set diagnostic-mean-heterogeneous-firm
+      mean [heterogeneous-triangles] of firms
+
+    set diagnostic-mean-ck
+      mean [diagnostic-ck] of firms
+
+  ] [
+
+    set diagnostic-mean-links-firm 0
+    set diagnostic-mean-closed-firm 0
+    set diagnostic-mean-heterogeneous-firm 0
+    set diagnostic-mean-ck 0
+
+  ]
+
+end
+
+
+;; ============================================================================
+;; DIAGNOSTIC VALIDATION
+;;
+;; These checks do not change agent behavior.
+;; They stop execution if an inconsistency is detected.
+;; ============================================================================
+
+to validate-diagnostic-metrics
+
+  ;; Heterogeneous triangles are a subset of closed triangles.
+
+  if diagnostic-total-heterogeneous-triangles >
+     diagnostic-total-closed-triangles [
+
+    error "Diagnostic error: heterogeneous triangles exceed closed triangles."
+
+  ]
+
+
+  ;; CK cannot exceed the number of heterogeneous triangles
+  ;; when link strengths are bounded by 1.
+
+  if diagnostic-mean-ck >
+     diagnostic-mean-heterogeneous-firm + 0.0000001 [
+
+    error "Diagnostic error: CK exceeds heterogeneous triangles."
+
+  ]
+
+
+  ;; Saturation share must be between 0 and 1.
+
+  if diagnostic-saturated-share < 0
+     or diagnostic-saturated-share > 1 [
+
+    error "Diagnostic error: invalid saturation share."
+
+  ]
+
+
+  ;; Link age cannot be negative.
+
+  if diagnostic-mean-age < 0 [
+
+    error "Diagnostic error: negative coordination age."
+
+  ]
+
+
+  ;; Check whether the original algorithm respects MT.
+
+  if any? workers with [
+    count my-coordinations > max-triads-per-worker
+  ] [
+
+    error "Diagnostic error: worker degree exceeds MT."
 
   ]
 
@@ -1063,7 +1251,6 @@ to-report firm-skills [firm-agent]
   if firm-agent = nobody [
     report []
   ]
-
 
   report remove-duplicates
     [skill] of workers with [
@@ -1107,7 +1294,6 @@ to color-by-skill
     set color red
   ]
 
-
   set label skill
 
 end
@@ -1116,9 +1302,7 @@ end
 to move-near-firm [my-firm]
 
   let r (2 + random-float 2)
-
   let theta random-float 360
-
 
   setxy
     ([xcor] of my-firm + r * cos theta)
@@ -1160,11 +1344,9 @@ to-report gini-index-of-firm-capital
     report 0
   ]
 
-
   let cap-list sort [
     max list 0 (capital - debt)
   ] of firms
-
 
   let sum-cap sum cap-list
 
@@ -1172,24 +1354,19 @@ to-report gini-index-of-firm-capital
     report 0
   ]
 
-
   let temp-sum 0
   let i 1
-
 
   foreach cap-list [ c ->
 
     set temp-sum temp-sum + (i * c)
-
     set i i + 1
 
   ]
 
-
   let gini
     ((2 * temp-sum) / (n * sum-cap)) -
     ((n + 1) / n)
-
 
   report precision gini 3
 
@@ -1271,164 +1448,61 @@ end
 
 
 ;; ============================================================================
-;; NEW DIAGNOSTIC REPORTERS
-;; VIRTECOM 3.1
+;; SYNCHRONIZED DIAGNOSTIC REPORTERS
 ;; ============================================================================
 
-
-;; ---------------------------------------------------------------------------
-;; 1. TOTAL COORDINATION LINKS
-;; ---------------------------------------------------------------------------
-
 to-report total-coordination-links
-
-  report count coordinations
-
+  report diagnostic-total-links
 end
 
-
-;; ---------------------------------------------------------------------------
-;; 2. TOTAL CLOSED TRIANGLES
-;; ---------------------------------------------------------------------------
 
 to-report total-closed-triangles
-
-  if not any? firms [
-    report 0
-  ]
-
-  report sum [closed-triangles] of firms
-
+  report diagnostic-total-closed-triangles
 end
 
-
-;; ---------------------------------------------------------------------------
-;; 3. TOTAL HETEROGENEOUS TRIANGLES
-;; ---------------------------------------------------------------------------
 
 to-report total-heterogeneous-triangles
-
-  if not any? firms [
-    report 0
-  ]
-
-  report sum [heterogeneous-triangles] of firms
-
+  report diagnostic-total-heterogeneous-triangles
 end
 
-
-;; ---------------------------------------------------------------------------
-;; 4. SATURATED WORKERS COUNT
-;;
-;; A worker is saturated when its bilateral coordination degree
-;; reaches or exceeds MT.
-;; ---------------------------------------------------------------------------
 
 to-report saturated-workers-count
-
-  report count workers with [
-    count my-coordinations >= max-triads-per-worker
-  ]
-
+  report diagnostic-saturated-workers
 end
 
-
-;; ---------------------------------------------------------------------------
-;; 5. SATURATED WORKERS SHARE
-;; ---------------------------------------------------------------------------
 
 to-report saturated-workers-share
-
-  if not any? workers [
-    report 0
-  ]
-
-  report
-    (count workers with [
-      count my-coordinations >= max-triads-per-worker
-    ]) / count workers
-
+  report diagnostic-saturated-share
 end
 
-
-;; ---------------------------------------------------------------------------
-;; 6. MEAN COORDINATION STRENGTH
-;; ---------------------------------------------------------------------------
 
 to-report mean-coordination-strength
-
-  if not any? coordinations [
-    report 0
-  ]
-
-  report mean [strength] of coordinations
-
+  report diagnostic-mean-strength
 end
 
-
-;; ---------------------------------------------------------------------------
-;; 7. MEAN COORDINATION AGE
-;;
-;; Age of currently surviving coordination links.
-;; This is not the completed lifetime of dissolved links.
-;; ---------------------------------------------------------------------------
 
 to-report mean-coordination-age
-
-  if not any? coordinations [
-    report 0
-  ]
-
-  report mean [
-    ticks - birth-tick
-  ] of coordinations
-
+  report diagnostic-mean-age
 end
 
-
-;; ---------------------------------------------------------------------------
-;; 8. MEAN LINKS PER FIRM
-;; ---------------------------------------------------------------------------
 
 to-report mean-links-per-firm
-
-  if not any? firms [
-    report 0
-  ]
-
-  report
-    (count coordinations) / (count firms)
-
+  report diagnostic-mean-links-firm
 end
 
-
-;; ---------------------------------------------------------------------------
-;; 9. MEAN CLOSED TRIANGLES PER FIRM
-;; ---------------------------------------------------------------------------
 
 to-report mean-closed-triangles-per-firm
-
-  if not any? firms [
-    report 0
-  ]
-
-  report mean [closed-triangles] of firms
-
+  report diagnostic-mean-closed-firm
 end
 
 
-;; ---------------------------------------------------------------------------
-;; 10. MEAN HETEROGENEOUS TRIANGLES PER FIRM
-;; ---------------------------------------------------------------------------
-
 to-report mean-heterogeneous-triangles-per-firm
+  report diagnostic-mean-heterogeneous-firm
+end
 
-  if not any? firms [
-    report 0
-  ]
 
-  report mean [heterogeneous-triangles] of firms
-
+to-report mean-diagnostic-ck
+  report diagnostic-mean-ck
 end
 
 
