@@ -131,7 +131,7 @@ read_behaviorspace_spreadsheet <- function(file) {
 
 df <-
  read_behaviorspace_spreadsheet(
-  "Experiments/VirtEcom3 Experiment-spreadsheet.csv"
+  "Experiments/VirtEcom3.1 Experiment-spreadsheet.csv"
  )
 variable.names(df)
 colnames(df)[1] <- "step"   
@@ -148,8 +148,82 @@ colnames(df)[14] <- "firms.with.commercial.capability"
 colnames(df)[15] <- "firms.with.digital.capability"
 colnames(df)[16] <- "firms.with.ai.capability"
 colnames(df)[17] <- "mean.capability.count"
+colnames(df)[18] <- "total.coordination.links"
+colnames(df)[19] <- "total.closed.triangles"
+colnames(df)[20] <- "total.heterogeneous.triangles"
+colnames(df)[21] <- "saturated.workers.count"
+colnames(df)[22] <- "saturated.workers.share"
+colnames(df)[23] <- "mean.coordination.strength"
+colnames(df)[24] <- "mean.coordination.age"
+colnames(df)[25] <- "mean.links.per.firm"
+colnames(df)[26] <- "mean.closed.triangles.per.firm"
+colnames(df)[27] <- "mean.heterogeneous.triangles.per.firm"
+colnames(df)[28] <- "mean.diagnostic.ck"
+colnames(df)[29] <- "run"
+
 variable.names(df)
 
+library(tidyverse)
+df %>%
+  group_by(
+    max.triads.per.worker,
+    credit.limit.base
+  ) %>%
+  summarise(
+    n = n(),
+    runs = n_distinct(run),
+    min_tick = min(step),
+    max_tick = max(step),
+    .groups = "drop"  )
+
+
+library(tidyverse)
+
+df_terminal <- df %>%
+  filter(step == 2000)
+
+diagnostic_summary <- df_terminal %>%
+  group_by(
+    max.triads.per.worker,
+    credit.limit.base
+  ) %>%
+  summarise(
+    Links = mean(total.coordination.links, na.rm = TRUE),
+    
+    ClosedTriangles = mean(
+      total.closed.triangles,
+      na.rm = TRUE
+    ),
+    
+    HeterogeneousTriangles = mean(
+      total.heterogeneous.triangles,
+      na.rm = TRUE
+    ),
+    
+    Saturation = mean(
+      saturated.workers.share,
+      na.rm = TRUE
+    ),
+    
+    LinkStrength = mean(
+      mean.coordination.strength,
+      na.rm = TRUE
+    ),
+    
+    LinkAge = mean(
+      mean.coordination.age,
+      na.rm = TRUE
+    ),
+    
+    CK = mean(
+      mean.diagnostic.ck,
+      na.rm = TRUE
+    ),
+    
+    .groups = "drop"
+  )
+
+diagnostic_summary
 
 library(tidyverse)
 df %>%
