@@ -1557,6 +1557,7 @@ end
         <update>plot sellers-created</update>
       </pen>
     </plot>
+    <monitor x="1260" precision="0" y="250" height="60" fontSize="11" width="130" display="Triangles">total-closed-triangles</monitor>
   </widgets>
   <info><![CDATA[## WHAT IS IT?
 
